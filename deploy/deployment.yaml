@@ -1,0 +1,69 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: pod-guard
+  labels:
+    pod-guard/enforce: "false"
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pod-guard
+  namespace: pod-guard
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: pod-guard
+  template:
+    metadata:
+      labels:
+        app: pod-guard
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: pod-guard
+          image: localhost/pod-guard:0.1.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8443
+          env:
+            - name: POD_GUARD_ALLOWED_REGISTRIES
+              value: "registry.internal/,localhost/"
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8443
+              scheme: HTTPS
+            initialDelaySeconds: 2
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tls
+              mountPath: /etc/webhook/tls
+              readOnly: true
+      volumes:
+        - name: tls
+          secret:
+            secretName: pod-guard-tls
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: pod-guard
+  namespace: pod-guard
+spec:
+  selector:
+    app: pod-guard
+  ports:
+    - port: 443
+      targetPort: 8443

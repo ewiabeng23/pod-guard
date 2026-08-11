@@ -1,0 +1,31 @@
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingWebhookConfiguration
+metadata:
+  name: pod-guard
+webhooks:
+  - name: pod-guard.pod-guard.svc
+    admissionReviewVersions: ["v1"]
+    sideEffects: None
+    failurePolicy: Fail
+    timeoutSeconds: 5
+    clientConfig:
+      service:
+        name: pod-guard
+        namespace: pod-guard
+        path: /validate
+        port: 443
+      caBundle: __CA_BUNDLE__
+    rules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE"]
+        resources: ["pods"]
+        scope: Namespaced
+    namespaceSelector:
+      matchExpressions:
+        - key: pod-guard/enforce
+          operator: NotIn
+          values: ["false"]
+        - key: kubernetes.io/metadata.name
+          operator: NotIn
+          values: ["kube-system"]
